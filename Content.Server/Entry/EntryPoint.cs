@@ -83,7 +83,6 @@ namespace Content.Server.Entry
         [Dependency] private readonly ServerApi _serverApi = default!;
         [Dependency] private readonly ServerInfoManager _serverInfo = default!;
         [Dependency] private readonly ServerUpdateManager _updateManager = default!;
-        [Dependency] private readonly PermaBrigManager _permaBrig = default!; // Ratbite
 
         [Dependency] private readonly LastRolledAntagManager _lastAntagManager = default!; // Goobstation
 
@@ -103,6 +102,8 @@ namespace Content.Server.Entry
             base.Init();
             Dependencies.BuildGraph();
             Dependencies.InjectDependencies(this);
+            Content.Server._BRatbite.Security.NetSerializerGuard.Apply(_log.GetSawmill("netguard"));
+            Content.Server._BRatbite.Security.ToolshedSessionGuard.Apply(_log.GetSawmill("toolshedguard"));
 
             LoadConfigPresets(_cfg, _res, _log.GetSawmill("configpreset"));
 
@@ -140,7 +141,6 @@ namespace Content.Server.Entry
             _watchlistWebhookManager.Initialize();
             _job.Initialize();
             _rateLimit.Initialize();
-            _permaBrig.Initialize(); // Ratbite
             _lastAntagManager.Initialize(); // Goobstation
         }
 

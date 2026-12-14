@@ -17,6 +17,16 @@
       species:
       - Felinid
       - Scurret
+      - Monkey
+      - Kobold
+    - !type:TraitsRequirement # Ratbite: No NRP traits
+      inverted: true
+      traits:
+      - Trigger
+      - SocialAnxietyTrait
+      - ChronicKleptomania
+      - Nudist
+      - Stowaway
   goobcoins: 40
   weight: 20
   startingGear: MedicalOrderlyGear
@@ -26,6 +36,7 @@
   access:
   - Maintenance
   - Medical
+  - DepartmentalGuard
 
   special:
   - !type:AddImplantSpecial
@@ -34,7 +45,6 @@
     components:
       - type: Condemned
         soulOwnedNotDevil: true # Bootlicker for NT
-      - type: CombatTrained # ratbite
 
 - type: startingGear
   id: MedicalOrderlyGear
@@ -78,6 +88,16 @@
       species:
       - Felinid
       - Scurret
+      - Monkey
+      - Kobold
+    - !type:TraitsRequirement # Ratbite: No NRP traits
+      inverted: true
+      traits:
+      - Trigger
+      - SocialAnxietyTrait
+      - ChronicKleptomania
+      - Nudist
+      - Stowaway
 
   startingGear: CargoInsuranceGear
   icon: "JobIconCargoInsurance"
@@ -87,6 +107,7 @@
   access:
   - Cargo
   - Maintenance
+  - DepartmentalGuard
 
   special:
   - !type:AddImplantSpecial
@@ -95,7 +116,6 @@
     components:
       - type: Condemned
         soulOwnedNotDevil: true
-      - type: CombatTrained # ratbite
 
 - type: startingGear
   id: CargoInsuranceGear
@@ -138,6 +158,16 @@
       species:
       - Felinid
       - Scurret
+      - Monkey
+      - Kobold
+    - !type:TraitsRequirement # Ratbite: No NRP traits
+      inverted: true
+      traits:
+      - Trigger
+      - SocialAnxietyTrait
+      - ChronicKleptomania
+      - Nudist
+      - Stowaway
   startingGear: ScicurityguardGear
   icon: "JobIconScicurityGuard"
   supervisors: job-supervisors-rd
@@ -146,6 +176,7 @@
   access:
   - Research
   - Maintenance
+  - DepartmentalGuard
 
   special: # Sci guard has mindshield because fuck you.
   - !type:AddImplantSpecial
@@ -154,7 +185,6 @@
     components:
       - type: Condemned
         soulOwnedNotDevil: true
-      - type: CombatTrained # ratbite
 
 - type: startingGear
   id: ScicurityguardGear
@@ -197,7 +227,16 @@
       species:
       - Felinid
       - Scurret
-
+      - Monkey
+      - Kobold
+    - !type:TraitsRequirement # Ratbite: No NRP traits
+      inverted: true
+      traits:
+      - Trigger
+      - SocialAnxietyTrait
+      - ChronicKleptomania
+      - Nudist
+      - Stowaway
   startingGear: EngiSentryGear
   icon: "JobIconEngiSentry"
   supervisors: job-supervisors-ce
@@ -206,10 +245,10 @@
   access:
   - Maintenance
   - Engineering
+  - DepartmentalGuard
   - External
   extendedAccess:
   - Atmospherics
-
   special:
   - !type:AddImplantSpecial
     implants: [ MindShieldImplant ]
@@ -217,7 +256,6 @@
     components:
       - type: Condemned
         soulOwnedNotDevil: true
-      - type: CombatTrained # ratbite
   - !type:AddComponentSpecial
     components:
     - type: EngineeringStaff

@@ -26,6 +26,7 @@
       species:
       - Felinid
       - Scurret
+      - Monkey
   guides: # goobstation
   - Command
   - Succession
@@ -41,6 +42,7 @@
   access:
   - Command
   - HeadOfPersonnel
+  - DepartmentalGuard # Ratbite
   - Bar
   - Service
   - Maintenance

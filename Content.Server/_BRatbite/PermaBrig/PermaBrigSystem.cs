@@ -6,7 +6,6 @@ using Content.Server.Players.PlayTimeTracking;
 using Content.Server.Spawners.Components;
 using Content.Server.Station.Systems;
 using Content.Server.StationRecords.Systems;
-using Content.Shared.Access;
 using Content.Shared.Access.Components;
 using Content.Shared.Access.Systems;
 using Content.Shared._Shitmed.Body.Organ;
@@ -40,6 +39,9 @@ using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Body.Components;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Goobstation.Maths.FixedPoint;
+using Content.Shared._BRatbite.Chemistry;
+using Robust.Shared.Timing;
+using Robust.Shared.Enums;
 
 namespace Content.Server._BRatbite.PermaBrig;
 
@@ -73,8 +75,8 @@ public sealed class PermaBrigSystem : GameRuleSystem<PermaBrigComponent>
     [Dependency] private readonly SharedHandsSystem _hands = default!;
     [Dependency] private readonly SharedSolutionContainerSystem _solutionContainerSystem = default!;
     private readonly ProtoId<ReagentPrototype> _ketamine = "Ketamine";
-    // This is the equivalent of 10 minutes of sedation
-    private readonly FixedPoint2 _amountToInject = 2f;
+    private static readonly TimeSpan _sedationDuration = TimeSpan.FromMinutes(10);
+    private static readonly FixedPoint2 _amountToInject = _sedationDuration.TotalMinutes / 5f;
 
     public HashSet<ICommonSession> PermaIndividuals = new();
     public Dictionary<ICommonSession, (TimeSpan, TimeSpan)> PermaIndividualJoinedTime = new();
@@ -93,9 +95,29 @@ public sealed class PermaBrigSystem : GameRuleSystem<PermaBrigComponent>
 
         SubscribeLocalEvent<RulePlayerSpawningEvent>(OnPlayerSpawning);
         SubscribeLocalEvent<PlayerBeforeSpawnEvent>(OnPlayerBeforeSpawning);
-        //SubscribeLocalEvent<RoundEndMessageEvent>(OnRoundEnd); Auto decreasing of
-
+        _player.PlayerStatusChanged += OnPlayerStatusChanged;
+        SubscribeLocalEvent<RoundRestartCleanupEvent>(OnRoundRestartCleanup);
         _sawmill = Logger.GetSawmill("server_permabrig");
+    }
+
+    public override void Shutdown()
+    {
+        base.Shutdown();
+        _player.PlayerStatusChanged -= OnPlayerStatusChanged;
+    }
+
+    private void OnPlayerStatusChanged(object? sender, SessionStatusEventArgs e)
+    {
+        if (e.NewStatus == SessionStatus.Disconnected)
+        {
+            _permaBrigManager.SavePrisonerData(e.Session.UserId, evictFromCache: true);
+
+        }
+    }
+
+    private void OnRoundRestartCleanup(RoundRestartCleanupEvent ev)
+    {
+        _permaBrigManager.SaveAllDirtyPrisoners();
     }
 
     public override void Update(float frameTime)
@@ -440,12 +462,6 @@ public sealed class PermaBrigSystem : GameRuleSystem<PermaBrigComponent>
         DebugTools.AssertNotNull(mobMaybe);
         var mob = mobMaybe!.Value;
 
-        // Inpatients should always receive a straightjacket, regardless of spawn path.
-        if (inpatient)
-        {
-            CuffAndInjectWithKetamine(mob);
-        }
-
         var brigTime = _permaBrigManager.GetBrigTime(player.UserId);
         var expireTime = TimeSpan.FromMinutes(brigTime) + Timing.CurTime;
         if (_inventory.TryGetSlotEntity(mob, "id", out var idUid))
@@ -502,6 +518,13 @@ public sealed class PermaBrigSystem : GameRuleSystem<PermaBrigComponent>
         _stationRecords.OnPlayerSpawn(aev);
         _trait.ApplyTraits(mob, character);
         _cryoSicknessSystem.ApplyComponent(mob);
+
+        // Inpatients should always receive a straightjacket, regardless of spawn path.
+        // We need to do it after everything else, to prevent people taking traits and bypass this
+        if (inpatient)
+        {
+            CuffAndInjectWithKetamine(mob);
+        }
     }
 
     private void CuffAndInjectWithKetamine(EntityUid prisoner)
@@ -509,15 +532,68 @@ public sealed class PermaBrigSystem : GameRuleSystem<PermaBrigComponent>
         var cuffs = _ent.SpawnEntity("ClothingOuterStraightjacket", Transform(prisoner).Coordinates);
         var cuffableComp = EnsureComp<CuffableComponent>(prisoner);
         _cuffableSystem.TryAddNewCuffs(prisoner, prisoner, cuffs, cuffableComp);
-        if (!TryComp<BloodstreamComponent>(prisoner, out var bloodstream)) return;
+
+        if (!TryComp<BloodstreamComponent>(prisoner, out var bloodstream))
+        {
+            // If the target deoesn't have a bloodstream, then add it as a computer virus
+            EnsureComp<KetamineVirusComponent>(prisoner);
+            Timer.Spawn(_sedationDuration, () =>
+            {
+                if (TerminatingOrDeleted(prisoner)) return;
+                RemComp<KetamineVirusComponent>(prisoner);
+            });
+            return;
+        }
         if (!_solutionContainerSystem.ResolveSolution(prisoner, bloodstream.BloodSolutionName, ref bloodstream.BloodSolution))
             return;
 
         _solutionContainerSystem.TryAddReagent(bloodstream.BloodSolution.Value, new ReagentId(_ketamine, null), _amountToInject, out _);
     }
 
-    // private void OnRoundEnd(RoundEndMessageEvent ev) Auto decrease of perma sentence not yet implemented
-    // {
-    //
-    // }
+    public void UpdateInGamePrisonerSentence(NetUserId userId, int newSentenceMinutes)
+    {
+        var newExpireTime = Timing.CurTime + TimeSpan.FromMinutes(newSentenceMinutes);
+
+        var prisonerQuery = EntityQueryEnumerator<PrisonerComponent>();
+        while (prisonerQuery.MoveNext(out var prisonerBodyUid, out var prisoner))
+        {
+            if (prisoner.OriginalMindId is not { } mindId)
+                continue;
+
+            if (!TryComp<MindComponent>(mindId, out var mindComp))
+                continue;
+
+            if (mindComp.UserId != userId)
+                continue;
+
+            prisoner.PermaBrigSentenceExpireTime = newExpireTime;
+            Dirty(prisonerBodyUid, prisoner);
+
+            if (!_inventory.TryGetSlotEntity(prisonerBodyUid, "id", out var idUid))
+                continue;
+
+            if (TryComp<GenpopIdCardComponent>(idUid.Value, out var genpopCard))
+            {
+                genpopCard.SentenceDuration = TimeSpan.FromMinutes(newSentenceMinutes);
+                Dirty(idUid.Value, genpopCard);
+            }
+
+            _idCard.SetExpireTime(idUid.Value, newExpireTime);
+
+            if (newSentenceMinutes <= 0)
+            {
+                _sawmill.Info($"Prisoner {mindComp.CharacterName} ({userId}) has been released from perma brig.");
+                if (_player.TryGetSessionById(userId, out var session))
+                {
+                    _chat.ChatMessageToOne(ChatChannel.Server,
+                        Loc.GetString("perma-prisoner-release"),
+                        Loc.GetString("chat-manager-server-wrap-message", ("message", Loc.GetString("perma-prisoner-release"))),
+                        default,
+                        false,
+                        session.Channel,
+                        Color.Red);
+                }
+            }
+        }
+    }
 }

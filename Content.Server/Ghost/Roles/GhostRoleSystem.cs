@@ -504,6 +504,13 @@ public sealed class GhostRoleSystem : EntitySystem
             return;
         }
 
+        // Ratbite: perma ghost role check
+        if (!roleEnt.Comp.AllowPerma && _permaManager.GetBrigTime(player.UserId) > 0)
+        {
+            _popupSystem.PopupCursor(Loc.GetString("perma-deny-ghost-role"), player);
+            return;
+        }
+
         // Decide to do a raffle or not
         if (roleEnt.Comp.RaffleConfig is not null)
         {
@@ -663,7 +670,7 @@ public sealed class GhostRoleSystem : EntitySystem
 
         foreach (var (id, (uid, role)) in _ghostRoles)
         {
-            if (metaQuery.GetComponent(uid).EntityPaused)
+            if (metaQuery.CompOrNull(uid)?.EntityPaused != false)
                 continue;
 
 
@@ -797,6 +804,9 @@ public sealed class GhostRoleSystem : EntitySystem
 
     private void OnSpawnerTakeRole(EntityUid uid, GhostRoleMobSpawnerComponent component, ref TakeGhostRoleEvent args)
     {
+        if (args.TookRole) // RatBite -- Patch to fix ghosts being unable to take roles
+            return;
+
         if (!TryComp(uid, out GhostRoleComponent? ghostRole) ||
             !CanTakeGhost(uid, ghostRole))
         {
@@ -843,6 +853,9 @@ public sealed class GhostRoleSystem : EntitySystem
 
     private void OnTakeoverTakeRole(EntityUid uid, GhostTakeoverAvailableComponent component, ref TakeGhostRoleEvent args)
     {
+        if (args.TookRole) // RatBite -- Patch to fix ghosts being unable to take roles
+            return;
+
         if (!TryComp(uid, out GhostRoleComponent? ghostRole) ||
             !CanTakeGhost(uid, ghostRole))
         {
